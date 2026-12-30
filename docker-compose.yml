@@ -585,7 +585,7 @@ services:
     healthcheck: *frontend-healthcheck
 
   personal-workspace-postgres:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     container_name: personal_workspace_postgres
     user: "70:70"
     restart: unless-stopped
@@ -607,7 +607,7 @@ services:
       retries: 12
 
   personal-workspace-valkey:
-    image: valkey/valkey:9.1.4
+    image: valkey/valkey:9.2.2
     container_name: personal_workspace_valkey
     user: "999:999"
     restart: unless-stopped
@@ -622,7 +622,7 @@ services:
       retries: 12
 
   i18n-valkey:
-    image: valkey/valkey:9.1.4
+    image: valkey/valkey:9.2.2
     container_name: i18n_valkey
     user: "999:999"
     restart: unless-stopped
@@ -718,7 +718,7 @@ services:
         condition: service_healthy
 
   competency-postgres:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     container_name: competency_trainer_postgres
     user: "70:70"
     restart: unless-stopped
@@ -740,7 +740,7 @@ services:
       retries: 12
 
   competency-valkey:
-    image: valkey/valkey:9.1.4
+    image: valkey/valkey:9.2.2
     container_name: competency_trainer_valkey
     user: "999:999"
     restart: unless-stopped
@@ -755,7 +755,7 @@ services:
       retries: 12
 
   auth-api-postgres:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     container_name: auth_api_postgres
     user: "70:70"
     restart: unless-stopped
@@ -778,7 +778,7 @@ services:
 
   auth-api-valkey:
     command: ["valkey-server", "--appendonly", "yes"]
-    image: valkey/valkey:9.1.4
+    image: valkey/valkey:9.2.2
     container_name: auth_api_valkey
     user: "999:999"
     restart: unless-stopped
@@ -793,7 +793,7 @@ services:
       retries: 12
 
   content-api-postgres:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     container_name: content_api_postgres
     user: "70:70"
     restart: unless-stopped
@@ -816,7 +816,7 @@ services:
 
   content-api-valkey:
     command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
-    image: valkey/valkey:9.1.4
+    image: valkey/valkey:9.2.2
     container_name: content_api_valkey
     user: "999:999"
     restart: unless-stopped
@@ -983,7 +983,7 @@ services:
       retries: 12
 
   certbot:
-    image: certbot/certbot:v5.10.0
+    image: certbot/certbot:v5.12.1
     container_name: alittlemore_infra_certbot
     profiles:
       - letsencrypt
