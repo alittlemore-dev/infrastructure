@@ -30,6 +30,7 @@ def create_frontend_checkout(root: Path) -> Path:
 
 
 def create_auth_api_checkout(root: Path) -> Path:
+    create_checkout(root, "content-api")
     create_checkout(root, "i18n")
     sdk = root / "backend-sdk"
     sdk.mkdir()
@@ -62,6 +63,8 @@ def run_state_preparer(
             str(personal_workspace),
             "--competency-trainer-dir",
             str(competency_trainer),
+            "--content-api-dir",
+            str(auth_api.parent / "content-api"),
             "--i18n-dir",
             str(auth_api.parent / "i18n"),
             "--auth-api-dir",
@@ -341,6 +344,8 @@ class DevStateTest(unittest.TestCase):
                     str(root / "missing-personal-workspace"),
                     "--competency-trainer-dir",
                     str(competency_trainer),
+                    "--content-api-dir",
+                    str(auth_api.parent / "content-api"),
                     "--i18n-dir",
                     str(auth_api.parent / "i18n"),
                     "--auth-api-dir",
@@ -402,9 +407,17 @@ class DevComposeTest(unittest.TestCase):
         compose = json.loads(result.stdout)
         services = compose["services"]
 
+        content = services["content-api-backend-blue"]
+        self.assertEqual("false", content["environment"]["SENTRY_USE"])
+        self.assertEqual("/run/secrets/sentry_dsn", content["environment"]["SENTRY_DSN_FILE"])
+        self.assertNotIn("SENTRY_DSN", content["environment"])
+        self.assertIn({"source": "content_api_sentry_dsn", "target": "sentry_dsn"}, content["secrets"])
+        self.assertNotIn("SENTRY_DSN_FILE", services["content-api-backend-init"]["environment"])
+
         expected_builds = {
             "personal-workspace-backend-blue": personal_workspace,
             "competency-backend-blue": competency_trainer,
+            "content-api-backend-blue": auth_api.parent / "content-api",
             "i18n-backend-blue": auth_api.parent / "i18n",
             "auth-api-backend-blue": auth_api,
             "frontend-blue": frontend,
@@ -482,6 +495,7 @@ class DevComposeTest(unittest.TestCase):
             "competency-backend-green",
             "competency-taskiq-worker-green",
             "competency-taskiq-scheduler-green",
+            "content-api-backend-green",
             "i18n-backend-green",
             "auth-api-backend-green",
             "auth-api-taskiq-worker-green",
@@ -533,6 +547,7 @@ class DevOrchestrationTest(unittest.TestCase):
                     "ALITTLEMORE_DEV_STATE_DIR": str(state_dir),
                     "PERSONAL_WORKSPACE_DIR": str(personal_workspace),
                     "COMPETENCY_TRAINER_DIR": str(competency_trainer),
+                    "CONTENT_API_DIR": str(auth_api.parent / "content-api"),
                     "I18N_DIR": str(auth_api.parent / "i18n"),
                     "AUTH_API_DIR": str(auth_api),
                     "BACKEND_SDK_DIR": str(auth_api.parent / "backend-sdk"),
@@ -618,6 +633,7 @@ class DevOrchestrationTest(unittest.TestCase):
                     "ALITTLEMORE_DEV_STATE_DIR": str(state_dir),
                     "PERSONAL_WORKSPACE_DIR": str(personal_workspace),
                     "COMPETENCY_TRAINER_DIR": str(competency_trainer),
+                    "CONTENT_API_DIR": str(auth_api.parent / "content-api"),
                     "I18N_DIR": str(auth_api.parent / "i18n"),
                     "AUTH_API_DIR": str(auth_api),
                     "BACKEND_SDK_DIR": str(auth_api.parent / "backend-sdk"),

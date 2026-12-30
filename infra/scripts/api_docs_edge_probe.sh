@@ -37,6 +37,7 @@ probe 8081 GET /openapi/auth.json 404 ''
 probe 18084 GET /openapi/auth.json 200 /api/auth/docs/openapi.json
 probe 18084 GET /openapi/competency.json 200 /api/docs/openapi.json
 probe 18084 GET /openapi/personal-workspace.json 200 /api/docs/openapi.json
+probe 18084 GET /openapi/content.json 200 /api/content/openapi.json
 probe 18084 GET /openapi/i18n.json 200 /api/i18n/docs/openapi.json
 probe 18084 HEAD /openapi/auth.json 200 ''
 probe 18084 POST /openapi/auth.json 405 ''

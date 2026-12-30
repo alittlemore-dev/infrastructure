@@ -25,6 +25,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--personal-workspace-dir", required=True, type=Path)
     parser.add_argument("--competency-trainer-dir", required=True, type=Path)
     parser.add_argument("--auth-api-dir", required=True, type=Path)
+    parser.add_argument("--content-api-dir", required=True, type=Path)
     parser.add_argument("--i18n-dir", required=True, type=Path)
     parser.add_argument("--frontend-dir", required=True, type=Path)
     parser.add_argument("--backend-sdk-dir", type=Path)
@@ -393,6 +394,7 @@ def prepare(args: argparse.Namespace) -> None:
         args.competency_trainer_dir, "Competency Trainer", ("Dockerfile",)
     )
     auth_api = validate_checkout(args.auth_api_dir, "Auth API", ("Dockerfile",))
+    content_api = validate_checkout(args.content_api_dir, "Content API", ("Dockerfile",))
     i18n = validate_checkout(args.i18n_dir, "I18n", ("Dockerfile",))
     frontend = validate_checkout(args.frontend_dir, "Frontend", ("Dockerfile",))
     state_dir = args.state_dir.expanduser().absolute()
@@ -404,6 +406,11 @@ def prepare(args: argparse.Namespace) -> None:
     platform_secrets = secrets_dir / "platform"
     personal_secrets = secrets_dir / "personal-workspace"
     competency_secrets = secrets_dir / "competency-trainer"
+    content_api_secrets = secrets_dir / "content-api"
+    ensure_directory(content_api_secrets)
+    stable_file(content_api_secrets / "db_password", random_token, mode=0o444)
+    stable_file(content_api_secrets / "app_secret_key", lambda: random_token(48), mode=0o444)
+    stable_file(content_api_secrets / "sentry_dsn", str, allow_empty=True, mode=0o444)
     i18n_secrets = secrets_dir / "i18n"
     ensure_directory(i18n_secrets)
     stable_file(i18n_secrets / "sentry_dsn", str, allow_empty=True, mode=0o444)
@@ -462,7 +469,11 @@ def prepare(args: argparse.Namespace) -> None:
         "PERSONAL_WORKSPACE_BUILD_CONTEXT": str(personal_workspace),
         "COMPETENCY_BUILD_CONTEXT": str(competency_trainer),
         "AUTH_API_BUILD_CONTEXT": str(auth_api),
+        "CONTENT_API_BUILD_CONTEXT": str(content_api),
         "I18N_BUILD_CONTEXT": str(i18n),
+        "COMPOSE_CONTENT_API_DB_PASSWORD_FILE": str(content_api_secrets / "db_password"),
+        "COMPOSE_CONTENT_API_APP_SECRET_KEY_FILE": str(content_api_secrets / "app_secret_key"),
+        "COMPOSE_CONTENT_API_SENTRY_DSN_FILE": str(content_api_secrets / "sentry_dsn"),
         "COMPOSE_I18N_SENTRY_DSN_FILE": str(i18n_secrets / "sentry_dsn"),
         "FRONTEND_BUILD_CONTEXT": str(frontend),
         "FRONTEND_DEV_DOCKERFILE": str(frontend_development_dockerfile(frontend, state_dir)),
@@ -494,6 +505,17 @@ def prepare(args: argparse.Namespace) -> None:
         "COMPOSE_AUTH_API_MINIO_SECRET_KEY_FILE": str(auth_api_secrets / "minio_secret_key"),
         "COMPOSE_AUTH_API_SENTRY_DSN_FILE": str(auth_api_secrets / "sentry_dsn"),
     }
+    # Compose bind-mounts file secrets as-is. Stage readable mounts inside a
+    # private directory without changing permissions on the owner's source files.
+    for name, value in environment.items():
+        if name.startswith("COMPOSE_") and name.endswith("_FILE"):
+            source = Path(value)
+            if source.stat().st_mode & 0o004:
+                continue
+            target = state_dir / "compose-secrets" / name
+            atomic_write(target, source.read_text(encoding="utf-8"), mode=0o444)
+            environment[name] = str(target)
+
     if args.backend_sdk_dir is not None:
         backend_sdk = validate_checkout(args.backend_sdk_dir, "Backend SDK", ("pyproject.toml",))
         wheels = list((backend_sdk / "dist").glob("*.whl"))
@@ -513,7 +535,7 @@ def prepare(args: argparse.Namespace) -> None:
     ensure_directory(backup_recovery_dir, mode=0o755)
     sources = json.loads((repo_dir / "infra/backup/sources.json").read_text())
     recovery_paths = []
-    for service in ("platform", "personal-workspace", "competency-trainer", "auth-api", "i18n"):
+    for service in ("platform", "personal-workspace", "competency-trainer", "auth-api", "content-api", "i18n"):
         relative = f"config/{service}/development.env"
         target = backup_recovery_dir / relative
         ensure_directory(target.parent, mode=0o755)

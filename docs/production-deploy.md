@@ -35,7 +35,7 @@ and the next successful activation removes every other validated `incoming-<run>
 directory.
 
 Deploy runs are serialized and never cancel an in-progress stateful rollout. The deploy workflow
-does not clone or synchronize the application repositories. It expects the four application
+does not clone or synchronize the application repositories. It expects the application
 images described below to have been published before deployment. A deploy therefore uses whatever
 immutable image digests their `latest` tags resolve to when `make run` executes. Each reference is
 pulled once, and all services in that run start from that locally resolved tag without another
@@ -47,7 +47,7 @@ reviewer. Configure these deploy connection values:
 - Variables: `REMOTE_HOST`, `REMOTE_USER`, `REMOTE_PATH`, `SSH_HOST_KEY_FINGERPRINT`
 - Secrets: `SSH_PRIVATE_KEY`
 
-The deploy workflow deliberately performs no container-registry login. The four application image
+The deploy workflow deliberately performs no container-registry login. The application image
 packages in `ghcr.io/alittlemore-dev` must therefore be configured as public packages so the
 production host can pull them anonymously. Publishing remains authenticated independently in each
 application repository's CI workflow. During activation, the host removes any strictly validated
@@ -104,15 +104,16 @@ not end in `/`. The application repositories build and publish these images:
 - `${IMAGE_REGISTRY}/personal-workspace-api:latest`
 - `${IMAGE_REGISTRY}/competency-trainer-api:latest`
 - `${IMAGE_REGISTRY}/auth-api:latest`
+- `${IMAGE_REGISTRY}/content-api:latest`
 - `${IMAGE_REGISTRY}/i18n:latest`
 - `${IMAGE_REGISTRY}/frontend:latest`
 
 Every application service declares `pull_policy: always`. `make run` resolves and pulls each of
-the four references once, then starts every process with `--pull never`, so one deployment cannot
+the references once, then starts every process with `--pull never`, so one deployment cannot
 mix different digests if a moving `latest` tag changes midway.
 
 All configured application image references must support anonymous pulls. For the current GHCR
-registry, keep the `personal-workspace-api`, `competency-trainer-api`, `auth-api`, `i18n`, and `frontend`
+registry, keep the `personal-workspace-api`, `competency-trainer-api`, `auth-api`, `content-api`, `i18n`, and `frontend`
 packages public. The deploy user's Docker client does not need a saved GHCR login.
 
 The shared frontend repository currently contains the migrated Competency Trainer Angular SSR/CSR
@@ -128,6 +129,7 @@ and translates the namespaced public paths before forwarding them:
 - `/api/personal-workspace/<path>` becomes `/api/<path>` on Personal Workspace;
 - `/api/competency/<path>` becomes `/api/<path>` on Competency Trainer;
 - `/api/auth/<path>` is forwarded unchanged to Auth API (including login, account, admin, docs and health checks);
+- `/api/content/<path>` is forwarded unchanged to Content API.
 - `/api/i18n/<path>` is forwarded unchanged to the localization service;
 - `/api/docs` and its assets are served by the frontend Node runtime;
 - `/api/openapi.json` serves the combined OpenAPI 3.1 specification with external service prefixes;
@@ -138,12 +140,11 @@ The gateway also rewrites backend redirects back into the public namespace. `/si
 `/robots.txt` remain served by Competency Trainer. `s3.alittlemore.dev` stays a separate storage
 origin because S3 URL/signature semantics do not fit the application path router.
 
-The frontend reads the four service schemas through `API_SCHEMA_ORIGIN=http://nginx:18084`.
+The frontend reads the five service schemas through `API_SCHEMA_ORIGIN=http://nginx:18084`.
 This Docker-internal listener allows only schema GET/HEAD requests and has no published host port.
 It follows the same active upstreams as public requests. The combined schema refreshes on demand
 after 30 seconds; a failed source returns `503` rather than a partial specification. Swagger uses
-locally served assets, and authenticated user operations require a PASETO bearer token. Administrative
-and internal operations remain excluded from the public specification.
+locally served assets, and authenticated user operations require a PASETO bearer token. The combined schema includes protected admin operations and their authentication requirements.
 
 Infrastructure dependencies use fixed tags or digests in `docker-compose.yml` and their owning
 Dockerfiles. Locally built MinIO, MinIO client, nginx, and certificate-sync images use stable local
@@ -154,18 +155,19 @@ with temporary test credentials and data, without using deployment state.
 
 ## Configuration layout
 
-Open production settings live in four tracked files:
+The tracked production settings are grouped by service.
 
 ```text
 config/
 ├── platform/production.env
 ├── personal-workspace/production.env
 ├── competency-trainer/production.env
+├── content-api/production.env
 ├── i18n/production.env
 └── auth-api/production.env
 ```
 
-The application files deliberately use their applications' native names. For example, both
+The application files deliberately use their applications' native names. Several services
 can declare `APP_DEBUG`, `DB_NAME`, and `DB_USER`; the file path is the namespace. Compose loads
 each file only into the corresponding backend, initializer, worker, and scheduler containers.
 `infra/deploy/runtime-config.manifest.json` defines the exact allowed keys and the few internal
@@ -214,6 +216,7 @@ secrets/
 ├── personal-workspace/production.sops.yaml
 ├── personal-workspace/telegram.sops.yaml
 ├── competency-trainer/production.sops.yaml
+├── content-api/production.sops.yaml
 ├── i18n/production.sops.yaml
 └── auth-api/production.sops.yaml
 ```
@@ -255,7 +258,7 @@ sync keeps the current certificate release and at most two older releases.
 
 ### One-time local secret bootstrap
 
-Prepare four owner-only dotenv files outside the repository. Each file is scoped to one SOPS
+Prepare the owner-only dotenv files outside the repository. Each file is scoped to one SOPS
 document, so repeated native names such as `DB_PASSWORD` need no prefixes:
 
 1. Install `age` on the production host and on a separate recovery machine.
@@ -284,6 +287,7 @@ document, so repeated native names such as `DB_PASSWORD` need no prefixes:
      --personal-workspace-env /absolute/path/personal-workspace.production.env \
      --competency-trainer-env /absolute/path/competency-trainer.production.env \
      --auth-api-env /absolute/path/auth-api.production.env \
+     --content-api-env /absolute/path/content-api.production.env \
      --i18n-env /absolute/path/i18n.production.env \
      --age-recipient age1-production-recipient \
      --age-recipient age1-recovery-recipient
@@ -487,7 +491,7 @@ The certificate helper stages a new release, parses the key and certificate, che
 checks expiry and all three hostnames, applies restrictive permissions, and only then atomically
 moves the `current` symlink. Before replacing the edge, `make run` builds a slot-specific nginx
 image and runs its complete render plus `nginx -t` path in an isolated one-off container. Only then
-is nginx force-recreated with the target service names. The five HTTPS smoke checks cover the edge,
+is nginx force-recreated with the target service names. The HTTPS smoke checks cover the edge,
 a deterministic SSR route, and all APIs. They use `--resolve ...:127.0.0.1`, so they always
 exercise the just-started local edge rather than an external DNS target.
 
@@ -526,7 +530,7 @@ is outside this no-backward-compatibility cutover.
 After application readiness and a successful edge switch, deployment records the infra revision
 and running image digests, then starts `backup` and the independent read-only `backup-status`.
 Backup-service failures report operator attention without undoing a verified application rollout.
-The worker collects all three PostgreSQL databases, four Valkey instances, application files and
+The worker collects all four PostgreSQL databases, four Valkey instances, application files and
 allowlisted encrypted recovery configuration every six hours. The initial destination is internal
 MinIO `database-backups/system/v1`, using unchanged `BACKUP_MINIO_*` credentials. See
 [backups and restoration](backups.md) for retention, commands, status and recovery boundaries.
@@ -617,6 +621,25 @@ parse a version. This network-dependent status check is intentionally separate f
 deterministic `make quality` gate. The underlying Python checker uses exit status `1` for available
 updates when called with `--check`, and always uses `2` for lookup or parsing errors. The
 human-facing Make target treats a reported update as a successful status query.
+
+## Content service
+
+Publish the `content-api` image before the first rollout. Its initializer runs Django migrations
+against a dedicated PostgreSQL database and loads the initial bilingual pages, links, tags and
+updates. The API reads `DB_PASSWORD` and `APP_SECRET_KEY` from its SOPS document via file mounts.
+Only the database password is shared with PostgreSQL and the backup worker. The Valkey cache
+is disposable and rebuilt from PostgreSQL. Both slots verify sessions with Auth API.
+
+The two web slots read `config/content-api/production.env`. With `SENTRY_USE=true`, they use
+the service's own `SENTRY_DSN` mounted at `/run/secrets/sentry_dsn`. An empty or absent field
+in older documents leaves Sentry off. To enable delivery, add the field with
+`sops edit secrets/content-api/production.sops.yaml` and follow the secret verification and
+deployment procedure. Development disables delivery.
+
+Each frontend slot reads published content from its matching `SSR_CONTENT_ORIGIN`.
+Development builds the sibling `content-api` checkout (override with `CONTENT_API_DIR`).
+Drafts at `/admin-panel/content` belong to the current editor in that browser. Only published
+content is included in the server backup.
 
 ## Translation service
 

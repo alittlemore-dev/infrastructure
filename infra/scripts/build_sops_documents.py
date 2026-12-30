@@ -246,7 +246,7 @@ def build_documents(args: argparse.Namespace) -> None:
             allow_missing = allows_missing_secret(document_name, spec)
             if native_name not in source_values and not allow_missing:
                 raise ValueError(f"Missing secret in local source: {document_name}.{native_name}")
-            value = source_values.get(native_name, "[]" if allow_missing else "")
+            value = source_values.get(native_name, "[]" if allow_missing and native_name == "TELEGRAM_PROXY_URLS" else "")
             if not value and not allow_empty:
                 raise ValueError(f"Empty required secret in local source: {document_name}.{native_name}")
             native_values[native_name] = value

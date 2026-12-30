@@ -1,6 +1,16 @@
 name: alittlemore-infra
 
 services:
+  content-api-backend-blue:
+    image: scratch
+  content-api-backend-green:
+    image: scratch
+  content-api-backend-init:
+    image: scratch
+  content-api-postgres:
+    image: scratch
+  content-api-valkey:
+    image: scratch
   i18n-backend-blue:
     image: scratch
   i18n-backend-green:

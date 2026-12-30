@@ -78,6 +78,8 @@ verify_private_telegram_routes app.example.test
                     str(temporary_path / "competency.env"),
                     "--auth-api-env",
                     str(temporary_path / "auth.env"),
+                    "--content-api-env",
+                    str(temporary_path / "content-api.env"),
                     "--i18n-env",
                     str(temporary_path / "i18n.env"),
                     "--age-recipient",

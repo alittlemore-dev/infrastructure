@@ -8,6 +8,7 @@ secrets/
 ├── personal-workspace/production.sops.yaml
 ├── personal-workspace/telegram.sops.yaml
 ├── competency-trainer/production.sops.yaml
+├── content-api/production.sops.yaml
 ├── i18n/production.sops.yaml
 └── auth-api/production.sops.yaml
 ```

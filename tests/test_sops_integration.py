@@ -64,6 +64,7 @@ class SopsIntegrationTest(unittest.TestCase):
                 "socks5://test-user:test-pass@proxy.example.test:1080",
                 "http://test-user:p%40ss%3Aword@proxy.example.test:8080",
             ])
+            scoped_values["content-api"]["SENTRY_DSN"] = "test-only-content-dsn"
             source_arguments: list[str] = []
             for document_name, values in scoped_values.items():
                 source_path = sandbox / f"{document_name}.env"
@@ -139,12 +140,13 @@ class SopsIntegrationTest(unittest.TestCase):
                         (runtime_dir / secret["target"]).read_text(encoding="utf-8"),
                     )
 
-            telegram_document = next(
-                document for document in manifest["documents"]
-                if document["name"] == "personal-workspace-telegram"
-            )
-            for omitted in ("TELEGRAM_PROXY_URLS", "TELEGRAM_SERVICE_SECRET"):
-                legacy_values = dict(scoped_values["personal-workspace-telegram"])
+            for service, omitted, target in (
+                ("content-api", "SENTRY_DSN", "content-api/sentry_dsn"),
+                ("personal-workspace-telegram", "TELEGRAM_PROXY_URLS", "personal-workspace/telegram_proxy_urls"),
+                ("personal-workspace-telegram", "TELEGRAM_SERVICE_SECRET", "personal-workspace/telegram_proxy_urls"),
+            ):
+                document = next(item for item in manifest["documents"] if item["name"] == service)
+                legacy_values = dict(scoped_values[service])
                 del legacy_values[omitted]
                 encrypted_legacy = subprocess.run(
                     [SOPS_BINARY, "--config", "/dev/null", "encrypt", "--age", ",".join(recipients),
@@ -153,18 +155,18 @@ class SopsIntegrationTest(unittest.TestCase):
                     check=False, timeout=30,
                 )
                 self.assertEqual(0, encrypted_legacy.returncode, encrypted_legacy.stderr)
-                (root / telegram_document["path"]).write_text(encrypted_legacy.stdout)
+                (root / document["path"]).write_text(encrypted_legacy.stdout)
                 legacy_materialize = subprocess.run(
                     materialize.args, cwd=ROOT, capture_output=True,
                     text=True, check=False, timeout=30,
                 )
-                if omitted == "TELEGRAM_PROXY_URLS":
+                if omitted in {"TELEGRAM_PROXY_URLS", "SENTRY_DSN"}:
                     self.assertEqual(0, legacy_materialize.returncode, legacy_materialize.stderr)
                 else:
                     self.assertNotEqual(0, legacy_materialize.returncode)
                     self.assertIn("TELEGRAM_SERVICE_SECRET", legacy_materialize.stderr)
-                self.assertEqual("", (runtime_dir / "personal-workspace/telegram_proxy_urls").read_text())
-                for value in scoped_values["personal-workspace-telegram"].values():
+                self.assertEqual("", (runtime_dir / target).read_text())
+                for value in scoped_values[service].values():
                     if value:
                         self.assertNotIn(value, legacy_materialize.stdout + legacy_materialize.stderr)
 

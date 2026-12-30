@@ -190,6 +190,51 @@ x-auth-api-healthcheck: &auth-api-healthcheck
   <<: *backend-healthcheck
   test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/auth/healthcheck/ready', timeout=3).close()"]
 
+x-content-api: &content-api
+  <<: *backend-runtime
+  image: "${IMAGE_REGISTRY:?IMAGE_REGISTRY must be set}/content-api:latest"
+  networks:
+    - content-api-network
+    - content-auth-verification-network
+  environment: &content-api-environment
+    DB_HOST: content-api-postgres
+    DB_PORT: "5432"
+    DB_NAME: content
+    DB_USER: content
+    DB_PASSWORD_FILE: /run/secrets/db_password
+    CONTENT_API_SECRET_KEY_FILE: /run/secrets/app_secret_key
+    CONTENT_ALLOWED_HOSTS: ${APP_DOMAIN},content-api-backend-blue,content-api-backend-green
+    VALKEY_URL: redis://content-api-valkey:6379/0
+    AUTH_VERIFY_URL: http://${AUTH_API_ACTIVE_BACKEND:-auth-api-backend-blue}:8080/api/auth/verify/v2
+  secrets:
+    - &content-app-key
+      source: content_api_app_secret_key
+      target: app_secret_key
+    - &content-db-password
+      source: content_api_db_password
+      target: db_password
+  depends_on:
+    content-api-postgres:
+      condition: service_healthy
+    content-api-valkey:
+      condition: service_healthy
+  healthcheck:
+    <<: *backend-healthcheck
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/content/healthcheck/ready', timeout=3).close()"]
+
+x-content-api-runtime: &content-api-runtime
+  <<: *content-api
+  env_file:
+    - ${CONTENT_API_ENV_FILE:-./config/content-api/production.env}
+  environment:
+    <<: *content-api-environment
+    SENTRY_DSN_FILE: /run/secrets/sentry_dsn
+  secrets:
+    - *content-app-key
+    - *content-db-password
+    - source: content_api_sentry_dsn
+      target: sentry_dsn
+
 x-i18n-backend: &i18n-backend
   <<: *backend-runtime
   image: "${IMAGE_REGISTRY:?IMAGE_REGISTRY must be set}/i18n:latest"
@@ -212,6 +257,21 @@ x-i18n-backend: &i18n-backend
     test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/i18n/healthcheck/ready', timeout=3).close()"]
 
 services:
+  content-api-backend-blue:
+    <<: *content-api-runtime
+    container_name: content_api_backend_blue
+
+  content-api-backend-green:
+    <<: *content-api-runtime
+    container_name: content_api_backend_green
+
+  content-api-backend-init:
+    <<: *content-api
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
+    healthcheck:
+      disable: true
+
   i18n-backend-blue:
     <<: *i18n-backend
     container_name: i18n_backend_blue
@@ -409,6 +469,7 @@ services:
       - auth-api-network
       - personal-auth-verification-network
       - competency-auth-verification-network
+      - content-auth-verification-network
     healthcheck: *auth-api-healthcheck
 
   auth-api-backend-green:
@@ -426,6 +487,7 @@ services:
       - auth-api-network
       - personal-auth-verification-network
       - competency-auth-verification-network
+      - content-auth-verification-network
     healthcheck: *auth-api-healthcheck
 
   auth-api-backend-init:
@@ -489,12 +551,14 @@ services:
     networks:
       - competency-network
       - i18n-network
+      - content-api-network
     environment:
       PORT: 4000
       APP_URL_SCHEMA: ${APP_URL_SCHEMA}
       APP_DOMAIN: ${APP_DOMAIN}
       SSR_API_ORIGIN: http://competency-backend-blue:8080
       SSR_I18N_ORIGIN: http://i18n-backend-blue:8080
+      SSR_CONTENT_ORIGIN: http://content-api-backend-blue:8080
       SSR_PUBLIC_ORIGIN: ${APP_URL_SCHEMA}://${APP_DOMAIN}
       API_SCHEMA_ORIGIN: http://nginx:18084
       NG_ALLOWED_HOSTS: ${APP_DOMAIN}
@@ -507,12 +571,14 @@ services:
     networks:
       - competency-network
       - i18n-network
+      - content-api-network
     environment:
       PORT: 4000
       APP_URL_SCHEMA: ${APP_URL_SCHEMA}
       APP_DOMAIN: ${APP_DOMAIN}
       SSR_API_ORIGIN: http://competency-backend-green:8080
       SSR_I18N_ORIGIN: http://i18n-backend-green:8080
+      SSR_CONTENT_ORIGIN: http://content-api-backend-green:8080
       SSR_PUBLIC_ORIGIN: ${APP_URL_SCHEMA}://${APP_DOMAIN}
       API_SCHEMA_ORIGIN: http://nginx:18084
       NG_ALLOWED_HOSTS: ${APP_DOMAIN}
@@ -726,6 +792,43 @@ services:
       timeout: 60s
       retries: 12
 
+  content-api-postgres:
+    image: postgres:18.7-alpine
+    container_name: content_api_postgres
+    user: "70:70"
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: content
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_USER: content
+    secrets:
+      - source: content_api_db_password
+        target: db_password
+    volumes:
+      - content_api_postgres_data:/var/lib/postgresql
+    networks:
+      - content-api-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 60s
+      retries: 12
+
+  content-api-valkey:
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    image: valkey/valkey:9.1.4
+    container_name: content_api_valkey
+    user: "999:999"
+    restart: unless-stopped
+    tmpfs: [/data]
+    networks:
+      - content-api-network
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 60s
+      retries: 12
+
   backup:
     build:
       context: .
@@ -745,6 +848,8 @@ services:
       PERSONAL_WORKSPACE_DB_USER: ${PERSONAL_WORKSPACE_DB_USER}
       COMPETENCY_DB_NAME: ${COMPETENCY_DB_NAME}
       COMPETENCY_DB_USER: ${COMPETENCY_DB_USER}
+      CONTENT_API_DB_NAME: content
+      CONTENT_API_DB_USER: content
       AUTH_API_DB_NAME: ${AUTH_API_DB_NAME}
       AUTH_API_DB_USER: ${AUTH_API_DB_USER}
       MINIO_REGION: ${MINIO_REGION}
@@ -755,6 +860,8 @@ services:
         target: personal_workspace_db_password
       - source: competency_db_password
         target: competency_db_password
+      - source: content_api_db_password
+        target: content_api_db_password
       - source: auth_api_db_password
         target: auth_api_db_password
       - source: backup_minio_access_key
@@ -779,6 +886,7 @@ services:
       - competency-network
       - auth-api-network
       - i18n-network
+      - content-api-network
     depends_on:
       personal-workspace-postgres:
         condition: service_healthy
@@ -791,6 +899,8 @@ services:
       competency-valkey:
         condition: service_healthy
       auth-api-valkey:
+        condition: service_healthy
+      content-api-postgres:
         condition: service_healthy
       i18n-valkey:
         condition: service_healthy
@@ -842,6 +952,7 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
       PERSONAL_WORKSPACE_ACTIVE_BACKEND: ${PERSONAL_WORKSPACE_ACTIVE_BACKEND:-personal-workspace-backend-blue}
+      CONTENT_API_ACTIVE_BACKEND: ${CONTENT_API_ACTIVE_BACKEND:-content-api-backend-blue}
       I18N_ACTIVE_BACKEND: ${I18N_ACTIVE_BACKEND:-i18n-backend-blue}
       AUTH_API_ACTIVE_BACKEND: ${AUTH_API_ACTIVE_BACKEND:-auth-api-backend-blue}
       COMPETENCY_ACTIVE_BACKEND: ${COMPETENCY_ACTIVE_BACKEND:-competency-backend-blue}
@@ -864,6 +975,7 @@ services:
       - competency-network
       - auth-api-network
       - i18n-network
+      - content-api-network
     healthcheck:
       test: ["CMD", "/usr/local/bin/alittlemore-nginx-healthcheck"]
       interval: 5s
@@ -910,6 +1022,11 @@ services:
     network_mode: none
 
 networks:
+  content-api-network:
+    driver: bridge
+  content-auth-verification-network:
+    driver: bridge
+    internal: true
   i18n-network:
     driver: bridge
   auth-api-network:
@@ -929,6 +1046,7 @@ networks:
 
 volumes:
   i18n_valkey_data:
+  content_api_postgres_data:
   auth_api_postgres_data:
   auth_api_valkey_data:
   personal_workspace_postgres_data:
@@ -943,6 +1061,12 @@ volumes:
   certbot_www:
 
 secrets:
+  content_api_app_secret_key:
+    file: ${COMPOSE_CONTENT_API_APP_SECRET_KEY_FILE:?prepare Compose secrets first}
+  content_api_db_password:
+    file: ${COMPOSE_CONTENT_API_DB_PASSWORD_FILE:?prepare Compose secrets first}
+  content_api_sentry_dsn:
+    file: ${COMPOSE_CONTENT_API_SENTRY_DSN_FILE:?prepare Compose secrets first}
   i18n_sentry_dsn:
     file: ${COMPOSE_I18N_SENTRY_DSN_FILE:?prepare Compose secrets first}
   minio_root_access_key:

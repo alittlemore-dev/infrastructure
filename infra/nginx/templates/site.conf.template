@@ -4,6 +4,7 @@ map $http_upgrade $connection_upgrade {
 }
 
 limit_req_status 429;
+limit_req_zone $binary_remote_addr zone=content_api_per_ip:20m rate=120r/m;
 limit_req_zone $binary_remote_addr zone=i18n_api_per_ip:20m rate=120r/m;
 limit_req_zone $binary_remote_addr zone=auth_api_per_ip:20m rate=120r/m;
 limit_req_zone $binary_remote_addr zone=auth_login_per_ip:10m rate=5r/m;
@@ -24,6 +25,11 @@ upstream personal_workspace_backend {
 upstream competency_backend {
     zone competency_backend_zone 64k;
     server ${COMPETENCY_ACTIVE_BACKEND}:8080 resolve;
+}
+
+upstream content_api_backend {
+    zone content_api_backend_zone 64k;
+    server ${CONTENT_API_ACTIVE_BACKEND}:8080 resolve;
 }
 
 upstream i18n_backend {
@@ -197,6 +203,12 @@ server {
     location = /api/auth/refresh {
         limit_req zone=auth_refresh_per_ip burst=30 nodelay;
         proxy_pass http://auth_api_backend;
+    }
+
+    location ^~ /api/content/ {
+        limit_req zone=content_api_per_ip burst=120 nodelay;
+        client_max_body_size 2m;
+        proxy_pass http://content_api_backend;
     }
 
     location ^~ /api/i18n/docs {
@@ -427,6 +439,12 @@ server {
     location = /openapi/personal-workspace.json {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         proxy_pass http://personal_workspace_backend/api/docs/openapi.json;
+    }
+
+    location = /openapi/content.json {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        proxy_set_header Host localhost;
+        proxy_pass http://content_api_backend/api/content/openapi.json;
     }
 
     location = /openapi/i18n.json {

@@ -33,6 +33,7 @@ http {
     upstream auth_api_backend { server 127.0.0.1:8082; }
     upstream competency_backend { server 127.0.0.1:8082; }
     upstream personal_workspace_backend { server 127.0.0.1:8082; }
+    upstream content_api_backend { server 127.0.0.1:8082; }
     upstream i18n_backend { server 127.0.0.1:8082; }
     upstream frontend { server 127.0.0.1:8082; }
     server { listen 8082; location / { return 200 "$uri"; } }

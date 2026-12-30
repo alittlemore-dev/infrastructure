@@ -148,6 +148,15 @@
         "SENTRY_USE"
       ],
       "runtimeAliases": {}
+    },
+    {
+      "name": "content-api",
+      "path": "config/content-api/production.env",
+      "variables": [
+        "APP_DEBUG",
+        "SENTRY_USE"
+      ],
+      "runtimeAliases": {}
     }
   ]
 }

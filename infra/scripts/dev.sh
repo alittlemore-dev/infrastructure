@@ -7,6 +7,7 @@ state_dir="${ALITTLEMORE_DEV_STATE_DIR:-${repo_dir}/.dev-state}"
 personal_workspace_dir="${PERSONAL_WORKSPACE_DIR:-${repo_dir}/../personal-workspace}"
 competency_trainer_dir="${COMPETENCY_TRAINER_DIR:-${repo_dir}/../competency-trainer}"
 auth_api_dir="${AUTH_API_DIR:-${repo_dir}/../auth-api}"
+content_api_dir="${CONTENT_API_DIR:-${repo_dir}/../content-api}"
 i18n_dir="${I18N_DIR:-${repo_dir}/../i18n}"
 frontend_dir="${FRONTEND_DIR:-${repo_dir}/../frontend}"
 backend_sdk_dir="${BACKEND_SDK_DIR:-${repo_dir}/../backend-sdk}"
@@ -57,6 +58,7 @@ compose_up_wait() {
 run_initializers() {
     compose run --rm --no-deps --pull never personal-workspace-backend-init
     compose run --rm --no-deps --pull never competency-backend-init
+    compose run --rm --no-deps --pull never content-api-backend-init
     compose run --rm --no-deps --pull never auth-api-backend-init
 }
 
@@ -77,6 +79,8 @@ smoke_local_edge() {
         "alittlemore.localhost|/api/personal-workspace/healthcheck"
         "alittlemore.localhost|/api/competency/healthcheck"
         "alittlemore.localhost|/api/auth/healthcheck"
+        "alittlemore.localhost|/api/content/healthcheck/ready"
+        "alittlemore.localhost|/api/content/pages/updates?language=en"
         "alittlemore.localhost|/api/i18n/healthcheck/ready"
         "alittlemore.localhost|/api/i18n/languages"
         "alittlemore.localhost|/api/i18n/bundles/shared/ru"
@@ -184,6 +188,7 @@ python3 "${script_dir}/prepare_dev_state.py" \
     --personal-workspace-dir "$personal_workspace_dir" \
     --competency-trainer-dir "$competency_trainer_dir" \
     --auth-api-dir "$auth_api_dir" \
+    --content-api-dir "$content_api_dir" \
     --i18n-dir "$i18n_dir" \
     --frontend-dir "$frontend_dir" \
     --backend-sdk-dir "$backend_sdk_dir"
@@ -194,6 +199,7 @@ build_services=(
     personal-workspace-backend-blue
     competency-backend-blue
     auth-api-backend-blue
+    content-api-backend-blue
     i18n-backend-blue
     frontend-blue
     nginx
@@ -215,6 +221,8 @@ compose_up_wait missing \
     competency-valkey \
     auth-api-postgres \
     auth-api-valkey \
+    content-api-postgres \
+    content-api-valkey \
     i18n-valkey \
     minio
 run_initializers
@@ -228,6 +236,7 @@ compose_up_wait never \
     competency-taskiq-worker-blue \
     competency-taskiq-scheduler-blue \
     auth-api-backend-blue \
+    content-api-backend-blue \
     i18n-backend-blue \
     auth-api-taskiq-worker-blue \
     auth-api-taskiq-scheduler-blue \

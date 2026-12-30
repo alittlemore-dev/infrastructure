@@ -100,6 +100,8 @@ smoke_edge_applications() {
         "${APP_DOMAIN}|/api/personal-workspace/healthcheck"
         "${APP_DOMAIN}|/api/competency/healthcheck"
         "${APP_DOMAIN}|/api/auth/healthcheck"
+        "${APP_DOMAIN}|/api/content/healthcheck/ready"
+        "${APP_DOMAIN}|/api/content/pages/updates?language=en"
         "${APP_DOMAIN}|/api/i18n/healthcheck/ready"
         "${APP_DOMAIN}|/api/i18n/languages"
         "${APP_DOMAIN}|/api/i18n/bundles/shared/ru"

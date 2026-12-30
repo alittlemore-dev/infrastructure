@@ -32,10 +32,11 @@ Passing fixture smoke tests does not verify production recovery.
 
 ## Inventory and retention
 
-`infra/backup/sources.json` collects three PostgreSQL databases (custom dumps and globals without
+`infra/backup/sources.json` collects four PostgreSQL databases including Content API (custom dumps and globals without
 role passwords), four Valkey RDBs, and objects in `media`, `knowledge-private`, `resume-private` and
 `auth-avatars`. File indexes preserve original bucket/key, content type, user metadata, useful
 headers, versions when present, size and SHA-256. Object keys are never used as filesystem paths.
+The in-memory Content API cache has no persistent data to restore.
 Concurrent changes that cannot be read consistently fail the source.
 
 Recovery configuration is an explicit allowlist of env/JSON configuration, encrypted SOPS,

@@ -14,7 +14,31 @@ x-i18n-dev-image: &i18n-dev-image
   image: alittlemore-dev/i18n:local
   pull_policy: never
 
+x-content-api-dev-image: &content-api-dev-image
+  image: alittlemore-dev/content-api:local
+  pull_policy: never
+
 services:
+  content-api-backend-blue:
+    <<: *content-api-dev-image
+    build:
+      context: ${CONTENT_API_BUILD_CONTEXT:?Content API checkout is required}
+    container_name: alittlemore_dev_content_api_backend_blue
+
+  content-api-backend-green:
+    <<: *content-api-dev-image
+    container_name: alittlemore_dev_content_api_backend_green
+    profiles: [production-only]
+
+  content-api-backend-init:
+    <<: *content-api-dev-image
+
+  content-api-valkey:
+    container_name: alittlemore_dev_content_api_valkey
+
+  content-api-postgres:
+    container_name: alittlemore_dev_content_api_postgres
+
   i18n-backend-blue:
     <<: *i18n-dev-image
     build:
